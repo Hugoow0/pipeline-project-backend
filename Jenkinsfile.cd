@@ -1,0 +1,40 @@
+pipeline {
+    agent { label 'jenkins-worker-1' }
+
+    parameters {
+        string(name: 'APP_NAME',             defaultValue: 'crisisview-api',  description: 'Nom de l\'application')
+        string(name: 'DOCKERHUB_NAMESPACE',  defaultValue: 'armen00',        description: 'Namespace DockerHub')
+        string(name: 'DOCKERHUB_REPO_NAME',  defaultValue: 'crisisview-api', description: 'Nom du repo DockerHub')
+        string(name: 'DEPLOY_HOST',          defaultValue: '192.168.56.102', description: 'IP de la VM Backend')
+        string(name: 'DEPLOY_USER',          defaultValue: 'deploy',         description: 'Utilisateur SSH')
+    }
+
+    stages {
+        stage('Deploy to VM') {
+            steps {
+                script {
+                    sshagent(['deploy-ssh-credential-id']) {
+                        withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DH_USER', passwordVariable: 'DH_PWD')]) {
+                            sh """
+                                # Préparer le dossier sur la VM
+                                ssh -o StrictHostKeyChecking=no ${params.DEPLOY_USER}@${params.DEPLOY_HOST} "mkdir -p /opt/${params.APP_NAME}"
+
+                                # Copier le docker-compose.yml
+                                scp -o StrictHostKeyChecking=no docker-compose.yml ${params.DEPLOY_USER}@${params.DEPLOY_HOST}:/opt/${params.APP_NAME}/docker-compose.yml
+
+                                # Déployer sur la VM
+                                ssh -o StrictHostKeyChecking=no ${params.DEPLOY_USER}@${params.DEPLOY_HOST} "
+                                    echo '${DH_PWD}' | docker login -u '${DH_USER}' --password-stdin
+                                    cd /opt/${params.APP_NAME} && \
+                                    docker compose pull && \
+                                    docker compose up -d
+                                    docker logout
+                                "
+                            """
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
