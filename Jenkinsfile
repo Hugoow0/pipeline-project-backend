@@ -1,5 +1,5 @@
 pipeline {
-    agent any
+    agent { label 'jenkins-worker-1' }
 
     parameters {
         string(name: 'APP_NAME',             defaultValue: 'crisisview-api',         description: 'Nom du projet (Sonar + Docker)')
